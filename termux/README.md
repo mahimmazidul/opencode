@@ -65,7 +65,7 @@ What the workflow does, in one line each:
   `@opencode-ai/pty` get embedded (without this the cross build silently ships x64 natives)
 - `BUN_COMPILE_RELEASE=bun-v1.4.2` → pins the exact Bun runtime that gets baked in
 - `OPENCODE_CHANNEL=termux` → keeps it a preview build: no npm version lookup, no release notes
-- add `--skip-web-ui` if you only care about the TUI (`opencode web` then serves nothing) — saves several minutes
+- add `--skip-web-ui` if you only care about the TUI (`opencode serve` then returns no web UI) — saves several minutes
 
 Download it (CLI or browser):
 
@@ -85,7 +85,7 @@ bash install-termux.sh ~/storage/downloads/opencode
 Or straight from a URL (e.g. a GitHub release you uploaded it to):
 
 ```bash
-bash install-termux.sh https://github.com/you/opencode/releases/download/v-termux/opencode
+bash install-termux.sh https://github.com/mahimmazidul/opencode/releases/download/termux-build/opencode.gz
 ```
 
 The installer does five things, all of which are mandatory — that is why
@@ -139,7 +139,7 @@ What it used to cost, and why it changed:
 | raw 209.6 MB binary | 98.1 MB gzipped (2.14×, saves 111 MB) |
 | `clang` for building the DNS shim: **86.2 MB** of packages | **0** — the shim is gone |
 | `binutils-glibc` for linking that shim: 18.6 MB extra in the glibc pull | dropped |
-| **≈ 361 MB** | **≈ 147 MB** |
+| **≈ 361 MB** | **≈ 122 MB** |
 
 The shim could be dropped because Termux's `glibc` is built with
 `--sysconfdir=$PREFIX/glibc/etc`: `strings libc.so.6` shows it reads
@@ -279,9 +279,10 @@ People who already did that surgery — read their patches instead of starting f
 
 - `bd-loser/opencode-bionic` + `MobileStudio-AndroidIDE/opencode-android-build` — @androidtui (NDK-built
   `libopentui.so` for bionic), `.deb` releases
-- `kimcrowing/opencode-termux` — NDK + Zig build of `libopentui.so`, then bundles opencode onto an
-  Android Bun
-- `Hope2333/opencode-termux`, `Lucas7X7/opencode-termux-native` — native bionic single-ELF releases
+- `MobileStudio-AndroidIDE/opencode-android-build` — NDK-built `libopentui.so` (@androidtui) on a patched
+  Bun, shipped as a Termux `.deb`
+- `Hope2333/opencode-termux`, `Lucas7X7/opencode-termux-native`, `HanSoBored/opencode-termux` — native
+  bionic single-ELF releases
 - `guysoft/opencode-termux` — its **v2 pipeline** now uses exactly this: official Bun 1.4.2 Android
   target + NDK-built `libopentui.so` + a Bun seccomp patch. Best blueprint to copy (see last section)
 
@@ -296,8 +297,10 @@ Possible but unpleasant: the build needs the full monorepo's `node_modules` and 
 the web UI.
 
 ```bash
-# bionic Bun 1.4.x for Termux (official Android build, repackaged)
-curl -fsSL https://raw.githubusercontent.com/Hope2333/bun-termux/main/install.sh | bash
+# bionic Bun for Termux. Upstream has no install.sh any more - use its release .deb
+# (verified: tag Push260522-pure-android, asset bun_1.3.14_aarch64.deb)
+curl -fLO https://github.com/Hope2333/bun-termux/releases/download/Push260522-pure-android/bun_1.3.14_aarch64.deb
+dpkg -i bun_1.3.14_aarch64.deb
 
 git clone --depth 1 https://github.com/mahimmazidul/opencode ~/opencode && cd ~/opencode
 bun install --frozen-lockfile                     # several GB, maybe 3+ GB RAM peak
@@ -402,7 +405,111 @@ If `pkg update` itself prints GPG/signature errors, your Termux is too old — t
 abandoned; install Termux from **F-Droid** or GitHub and start again.
 
 If none of that works, the glibc route is blocked on your device and you do not need it: the native
-bionic build in [Alternatives](#alternatives) requires **zero** apt packages.
+bionic build in [Prebuilt alternative](#prebuilt-alternative-guysoftopencode-termux) requires **zero** apt
+packages.
+
+## Keyboard vanishes and tapping won't bring it back
+
+**Cause:** the TUI enables terminal **mouse capture** by default, so a tap on the terminal is delivered to
+the app as a mouse click and Termux never re-requests the IME. Termux documents the same behaviour for
+vim/zellij: *"it is not shown because vim listens for mouse events … Termux will not toggle the soft
+keyboard."*
+
+**Instant workaround:** swipe in from the **left edge** → Termux drawer → **KEYBOARD**. No restart, and no
+settings change needed.
+
+**The real fix for phone use: don't use the TUI, use the browser.** `opencode serve` ships the web UI
+inside the binary, so a real `<textarea>` and a normal keyboard are one tab away — see
+[Web UI in a browser](#web-ui-in-a-browser-no-tui).
+
+If you do want to keep the TUI and fix it there, the knob exists (top level of the config, default
+`true`) — it is just not enabled by default here because it disables mouse scrolling in the TUI:
+
+```jsonc
+// ~/.config/opencode/opencode.jsonc   (optional)
+{ "mouse": false }
+```
+
+Other Android quality-of-life bits:
+
+- `tmux` around the TUI: if the IME dies, `Ctrl-b d` then `tmux a` restores the session instead of an
+  app restart.
+- `~/.termux/termux.properties`: `back-key=escape`, `soft-keyboard-toggle-behaviour=show/hide`, then
+  `termux-reload-settings`.
+- Termux resizes the pty on every IME show/hide, so full-screen TUIs repaint — expected, not a crash.
+
+## Multiple accounts without logging out
+
+opencode stores credentials **per integration, many per provider** — `auth login` adds a labelled
+credential (`credential.create` / `integration.connect.key`), it does not replace the previous one.
+Verified in the auth core:
+
+| Command | Handler | What it calls |
+|---|---|---|
+| `opencode auth login` | `auth/login.ts` | `integration.connect.key` / `integration.oauth.connect` with a `label` |
+| `opencode auth list` | `auth/list.ts` | lists every connection (`type: credential`, with `label`) |
+| `opencode auth switch` | `auth/switch.ts` | `credential.activate({ credentialID })` |
+
+So, two accounts on the same provider:
+
+```bash
+opencode auth login          # account A - give it a recognisable label
+opencode auth login          # account B - different label
+opencode auth list           # both are listed
+opencode auth switch         # picker
+opencode auth switch opencode work   # non-interactive: integration + label
+```
+
+`termux/occt` wraps that into a numbered picker (no jq/python needed; it parses `auth list` and
+remembers the last switch, because `ConnectionInfo` has no "active" field so `auth list` cannot show it):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/mahimmazidul/opencode/dev/termux/occt -o $PREFIX/bin/occt
+chmod +x $PREFIX/bin/occt
+occt            # 1) opencode  personal   stored
+                # 2) opencode  work       stored *
+occt 2          # switch
+```
+
+**What is not provided: automatic switching when a limit is hit.** Rotating accounts to keep consuming a
+per-account free quota is quota evasion, not account management, and most free tiers are one-per-person —
+so it is deliberately not implemented here, in the installer, or as a plugin.
+
+## Web UI in a browser (no TUI)
+
+There is no `opencode web` command in v2 — `opencode serve` **is** the web server, and it serves the UI
+embedded in the binary at `/` (API at `/api`; the shell loads before auth so the browser shows a sign-in
+screen).
+
+**On the phone itself:**
+
+```bash
+opencode serve --port 4096
+# server listening on http://127.0.0.1:4096
+# server password <32 random chars>
+```
+
+Open `http://127.0.0.1:4096` in Chrome and paste that password. `--hostname` defaults to `127.0.0.1`, so
+this is phone-only.
+
+**From a laptop on the same Wi-Fi** (nice on a phone: big screen, real keyboard):
+
+```bash
+opencode serve --hostname 0.0.0.0 --port 4096
+ip -4 addr show wlan0 | grep inet | awk '{print $2}'   # e.g. 192.168.0.42/24
+```
+
+Then browse to `http://192.168.0.42:4096` on the laptop and paste the password.
+
+Notes:
+
+- Pin the password instead of copying a random one each time:
+  `OPENCODE_PASSWORD=my-secret opencode serve --hostname 0.0.0.0 --port 4096`
+- `--hostname 0.0.0.0` exposes the server to your LAN. Anyone on that network who has the password can
+  drive it, and it can run commands on your phone — use a real password, and don't do this on café Wi-Fi.
+- Run it inside `tmux` (or `termux-wake-lock`) so Android doesn't freeze it when the screen locks.
+- RAM: the server alone is ~156 MB versus ~420 MB for the TUI.
+- Keep the URL bookmarked; the web UI is a normal SPA, so reloads are fine.
 
 ## Troubleshooting
 
@@ -411,6 +518,7 @@ bionic build in [Alternatives](#alternatives) requires **zero** apt packages.
 | `cannot execute: required file not found` | `PT_INTERP` still `/lib/ld-linux-aarch64.so.1` | re-run the installer (or `patchelf --set-interpreter $PREFIX/glibc/lib/ld-linux-aarch64.so.1`) |
 | `CANNOT LINK EXECUTABLE "cat": ... bad ELF magic` | `LD_LIBRARY_PATH`/`LD_PRELOAD` exported into your shell | `unset LD_LIBRARY_PATH LD_PRELOAD`; never source the launcher, run it |
 | loads, but every API call fails / no DNS | Android has no `/etc/resolv.conf` | make sure `$PREFIX/glibc/etc/resolv.conf` has a reachable `nameserver` |
+| `OpenCode 1.18.0 or newer is required to use the free tier` | the build reports a `0.0.0-termux-N` version (set by `OPENCODE_CHANNEL`), and that version is sent in the User-Agent `opencode/<channel>/<version>/cli` | fixed in `e15d02c`: the version is now read from `packages/cli/package.json` and the UA is `opencode/latest/2.1.2/cli` |
 | `Bad system call` / exit 159 at startup | Android 10/11 seccomp traps `statx`/`clone3` that Bun calls directly | use Android 12+, or the seccomp shim from `HanSoBored/opencode-termux` |
 | TUI renders garbage / monochrome | `TERM` wrong | `export TERM=xterm-256color` |
 | grep/glob tools error | `ripgrep` missing | `pkg install ripgrep` |
@@ -486,10 +594,14 @@ Pushed to `mahimmazidul/opencode@dev`:
 - `termux/README.md` — build / install / RAM / troubleshooting
 - `.github/workflows/build-termux.yml` — replaced the broken `go build .` workflow
 
-`build-termux #2` ran green on `7a4fa9c` and published:
-<https://github.com/mahimmazidul/opencode/releases/download/termux-build/opencode>
-(209.6 MB, ELF aarch64, interpreter `/lib/ld-linux-aarch64.so.1`, embedded Bun 1.4.2,
-version `0.0.0-termux-2`).
+Rolling release: <https://github.com/mahimmazidul/opencode/releases/tag/termux-build>
+
+| Asset | Size | Notes |
+|---|---|---|
+| `opencode.gz` | 98.0 MB | ELF aarch64, `PT_INTERP` already points at Termux's glibc loader, embedded Bun 1.4.2, reports **opencode 2.1.2** (UA `opencode/latest/2.1.2/cli`) |
+| `opencode.gz.sha256` | 78 B | verified by the installer |
+
+<https://github.com/mahimmazidul/opencode/releases/download/termux-build/opencode.gz>
 
 Install on the phone:
 
@@ -501,7 +613,7 @@ opencode
 ```
 
 That run was triggered by the push, so no build flags were passed: the web UI **is** embedded
-(`opencode web` works). Use the manual dispatch input `skip_web_ui` if you want a faster build
+(`opencode serve` works). Use the manual dispatch input `skip_web_ui` if you want a faster build
 without it.
 
 Tested locally first: the same binary was downloaded and inspected — `ELF 64-bit LSB executable,
