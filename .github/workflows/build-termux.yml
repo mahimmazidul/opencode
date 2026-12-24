@@ -42,13 +42,36 @@ env:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
 
       # Installs Bun 1.4.4 (from package.json packageManager) + Node 24 and
       # runs `bun install --frozen-lockfile`.
       - uses: ./.github/actions/setup-bun
+
+      # Since v2.6.7 the embedded web UI is a Rust/Wasm "Rune Web" bundle built
+      # from packages/desktop, not a Vite build inside build.ts. Build it here so
+      # `opencode serve` still ships a real browser UI on the phone (the recommended
+      # workaround for Android's TUI keyboard issue). Skipped by skip_web_ui.
+      - name: Install Rust wasm target and wasm-bindgen-cli
+        if: ${{ !inputs.skip_web_ui }}
+        working-directory: packages/desktop
+        run: |
+          set -eux
+          rustup toolchain install
+          rustup target add wasm32-unknown-unknown
+          VERSION=$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | sed -n 's/^version = "\(.*\)"/\1/p')
+          cargo install wasm-bindgen-cli --version "$VERSION" --locked --force
+
+      - name: Build Rune Web bundle
+        if: ${{ !inputs.skip_web_ui }}
+        working-directory: packages/desktop
+        shell: pwsh
+        env:
+          CARGO_INCREMENTAL: "0"
+          OPENCODE_WEB_FAST: "1"
+        run: scripts/web.ps1 -NoServe -Out "$env:RUNNER_TEMP/web"
 
       # Cross-compiles to linux/arm64 (selected with OPENCODE_TARGET on current
       # upstream). build.ts also re-installs @opentui/core and @opencode/pty with
@@ -64,6 +87,7 @@ jobs:
       - name: Build CLI (linux/arm64)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OPENCODE_WEB_DIR: ${{ inputs.skip_web_ui && '' || format('{0}/web', runner.temp) }}
         run: |
           set -eux
           VERSION=$(node -p "require('./packages/cli/package.json').version")

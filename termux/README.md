@@ -60,6 +60,7 @@ Expect ~20–35 min (≈10 min of it is `bun install`). It produces the artifact
 What the workflow does, in one line each:
 
 - `./.github/actions/setup-bun` → installs Bun 1.4.4 + Node 24 and runs `bun install --frozen-lockfile`
+- `packages/desktop/scripts/web.ps1 -NoServe` → builds the Rust/Wasm "Rune Web" bundle that v2.6.7 embeds as the browser UI (skipped when `skip_web_ui` is set)
 - `OPENCODE_TARGET=linux-arm64 bun ./packages/cli/script/build.ts` → Bun cross-compiles; the script
   itself runs `bun install --os="*" --cpu="*" --libc="*"` so the **arm64** builds of `@opentui/core` and
   `@opencode/pty` get embedded (without this the cross build silently ships x64 natives)
