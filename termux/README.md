@@ -126,21 +126,25 @@ Everything below is measured from the real repositories and the real artifact, n
 
 | Item | Download |
 |---|---|
-| `opencode.gz` — the app, gzipped (209.6 MB raw) | **98.1 MB** |
+| `opencode.gz` — the app, gzipped (≈253 MiB raw, v2.6.7 + embedded Rune Web UI) | **127.6 MB** |
 | Termux `glibc` + deps (incl. `linux-api-headers-glibc`) — `patchelf` no longer needed | **~11 MB** |
 | `ripgrep` + `git` + deps (skipped if you already have them) | **9.0 MB** |
 | apt index refresh (`pkg update`, main + glibc repos) | **~4 MB** |
-| **Total, first install** | **≈ 122 MB** |
-| Subsequent rebuild/reinstall (everything already present) | **≈ 98 MB** |
+| **Total, first install** | **≈ 152 MB** |
+| Subsequent rebuild/reinstall (everything already present) | **≈ 128 MB** |
+
+To spend ~30 MB less, dispatch `build-termux` with `skip_web_ui: true`: CI finishes in
+~3.5 min and the download drops back to ~98 MB, but `opencode serve` then ships no browser UI.
+The Rust/Wasm web build itself runs on GitHub's CI runner, never on the phone.
 
 What it used to cost, and why it changed:
 
 | Old flow | Now |
 |---|---|
-| raw 209.6 MB binary | 98.1 MB gzipped (2.14×, saves 111 MB) |
+| raw 209.6 MB binary (v2.1.2) | 127.6 MB gzipped (≈253 MiB raw, v2.6.7 + Rune Web UI) |
 | `clang` for building the DNS shim: **86.2 MB** of packages | **0** — the shim is gone |
 | `binutils-glibc` for linking that shim: 18.6 MB extra in the glibc pull | dropped |
-| **≈ 361 MB** | **≈ 122 MB** |
+| **≈ 361 MB** | **≈ 152 MB** |
 
 The shim could be dropped because Termux's `glibc` is built with
 `--sysconfdir=$PREFIX/glibc/etc`: `strings libc.so.6` shows it reads
@@ -600,7 +604,7 @@ Rolling release: <https://github.com/mahimmazidul/opencode/releases/tag/termux-b
 
 | Asset | Size | Notes |
 |---|---|---|
-| `opencode.gz` | see release | ELF aarch64, `PT_INTERP` already points at Termux's glibc loader, embedded Bun 1.4.4, reports **opencode 2.6.7** (UA `opencode/latest/2.6.7/cli`) |
+| `opencode.gz` | 127.6 MB | ELF aarch64, `PT_INTERP` already points at Termux's glibc loader, embedded Bun 1.4.4 + Rune Web UI, reports **opencode 2.6.7** (UA `opencode/latest/2.6.7/cli`) |
 | `opencode.gz.sha256` | 78 B | verified by the installer |
 
 <https://github.com/mahimmazidul/opencode/releases/download/termux-build/opencode.gz>

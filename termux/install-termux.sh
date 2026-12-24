@@ -14,13 +14,13 @@
 #      LD_PRELOAD, sets TMPDIR, and self-heals the interpreter patch
 #   5. disables opencode's self-updater
 #
-# Data budget (aarch64, mobile data):
-#   opencode.gz   ~98 MB   (209 MB raw, 2.14x gzip)
+# Data budget (aarch64, mobile data, v2.6.7 + Rune Web UI):
+#   opencode.gz  ~128 MB   (~253 MiB raw, ~2x gzip)
 #   glibc         ~11 MB   (patchelf is NOT needed: CI pre-patches PT_INTERP)
 #   ripgrep+git    ~9 MB   (skipped when already installed)
 #   apt indexes    ~4 MB
 #   ----------------------
-#   ~122 MB total
+#   ~152 MB total
 #
 # Usage:
 #   bash install-termux.sh                    # latest CI build of this fork

@@ -164,13 +164,13 @@ jobs:
           cat > notes.md <<'NOTES'
           Self-contained Bun standalone for Termux / Android aarch64.
 
-          `opencode.gz` is the linux/arm64 CLI, gzipped (209 MB -> 98 MB). The
+          `opencode.gz` is the linux/arm64 CLI, gzipped (~253 MiB -> ~128 MB). The
           ELF interpreter is already rewritten to
           `/data/data/com.termux/files/usr/glibc/lib/ld-linux-aarch64.so.1`, so
           no patchelf runs on the phone. `opencode.gz.sha256` is verified by the
           installer.
 
-          Install (about 122 MB of data in total):
+          Install (about 152 MB of data in total):
 
           ```
           curl -fsSL https://raw.githubusercontent.com/__OWNER_REPO__/dev/termux/install-termux.sh -o install-termux.sh
@@ -208,7 +208,7 @@ jobs:
             echo "### opencode for Termux"
             echo ""
             echo "- binary: \`$OUT_BIN\`"
-            echo "- download: https://github.com/${{ github.repository }}/releases/download/termux-build/opencode.gz (~98 MB)"
+            echo "- download: https://github.com/${{ github.repository }}/releases/download/termux-build/opencode.gz (~128 MB)"
             echo ""
             echo '```'
             echo "curl -fsSL https://raw.githubusercontent.com/${{ github.repository }}/dev/termux/install-termux.sh -o install-termux.sh"
