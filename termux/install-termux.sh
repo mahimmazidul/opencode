@@ -28,6 +28,7 @@
 #   bash install-termux.sh https://...        # any URL (raw or .gz)
 #   bash install-termux.sh --dir ~/apps/oc ./opencode
 #   bash install-termux.sh --diag             # only check the environment, install nothing
+#   bash install-termux.sh --auto-switch      # also install the optional OpenRouter failover plugin
 #
 set -euo pipefail
 
@@ -47,6 +48,7 @@ GLIBC_RESOLV="$GLIBC/etc/resolv.conf"
 GLIBC_LIST="$PREFIX/etc/apt/sources.list.d/glibc.list"
 SOURCE=""
 DIAG=0
+AUTO_SWITCH=0
 
 say()  { printf '\033[1;36m[opencode-termux]\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m[opencode-termux]\033[0m %s\n' "$*" >&2; }
@@ -82,6 +84,7 @@ while [ $# -gt 0 ]; do
            BIN="$INSTALL_DIR/opencode"; BACKUP="$INSTALL_DIR/opencode.previous"
            STAMP="$INSTALL_DIR/.interp.stamp" ;;
     --diag) DIAG=1 ;;
+    --auto-switch) AUTO_SWITCH=1 ;;
     -h|--help) sed -n '2,38p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     -*) die "unknown flag: $1" ;;
     *) [ -z "$SOURCE" ] && SOURCE="$1" || die "only one binary may be given" ;;
@@ -343,6 +346,18 @@ if [ ! -f "$CFG" ]; then
 EOF
 else
   grep -q '"update"' "$CFG" 2>/dev/null || warn "add \"update\": \"disable\" to $CFG"
+fi
+
+# --------------------------------------------------- optional auto-switch ---
+if [ "$AUTO_SWITCH" = 1 ]; then
+  PLUGIN_DIR="$HOME/.config/opencode/plugin"
+  PLUGIN="$PLUGIN_DIR/auto-switch.ts"
+  PLUGIN_URL="https://raw.githubusercontent.com/mahimmazidul/opencode/dev/termux/auto-switch.ts"
+  mkdir -p "$PLUGIN_DIR"
+  say "installing optional OpenRouter failover plugin: $PLUGIN"
+  have curl || die "curl is required for --auto-switch (pkg install -y curl)"
+  curl -fsSL "$PLUGIN_URL" -o "$PLUGIN" || die "could not download $PLUGIN_URL"
+  say "auto-switch installed (see termux/README.md for caveats)"
 fi
 
 # --------------------------------------------------------------- done -------

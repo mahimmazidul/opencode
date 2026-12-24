@@ -477,9 +477,32 @@ occt            # 1) opencode  personal   stored
 occt 2          # switch
 ```
 
-**What is not provided: automatic switching when a limit is hit.** Rotating accounts to keep consuming a
-per-account free quota is quota evasion, not account management, and most free tiers are one-per-person —
-so it is deliberately not implemented here, in the installer, or as a plugin.
+### Optional: automatic OpenRouter failover (`termux/auto-switch.ts`)
+
+Opt-in plugin that hooks `session.retry`: on an OpenRouter provider error (502 `Provider returned error`,
+429 rate limit / quota, 401 auth, timeout / transport) it activates the next stored OpenRouter credential
+and retries immediately (`delay: 0`), rotating once through all credentials per failure chain before
+letting OpenCode's normal backoff take over. Content-policy / invalid-request errors are never switched on.
+
+```bash
+mkdir -p ~/.config/opencode/plugin
+curl -fsSL https://raw.githubusercontent.com/mahimmazidul/opencode/dev/termux/auto-switch.ts \
+  -o ~/.config/opencode/plugin/auto-switch.ts
+# or: bash install-termux.sh --auto-switch
+```
+
+**Caveats, please read:**
+- `Provider returned error` is usually OpenRouter's *upstream model provider* failing (502), not your
+  account limit. Switching accounts often won't help; prefer OpenRouter routing options in
+  `~/.config/opencode/opencode.jsonc`:
+  ```jsonc
+  { "provider": { "openrouter": { "options": { "provider": { "allow_fallbacks": true, "sort": "throughput" } } } } }
+  ```
+  or `"ignore": ["<flaky-upstream-provider>"]`. A real account limit comes back as 429 with a
+  `rate_limit_exceeded` / `quota exceeded` / free-tier message.
+- Rotating multiple free-tier accounts to work around per-account free quotas is quota evasion and
+  likely violates provider terms (free tiers are generally one-per-person). Use failover only with
+  accounts you are entitled to use this way. Removed by deleting the plugin file.
 
 ## Web UI in a browser (no TUI)
 
@@ -540,6 +563,8 @@ Notes:
   no argument = latest `termux-build` release
 - `opencode.jsonc` → copy to `~/.config/opencode/opencode.jsonc` for the phone-tuned settings
   (`"lsp": false` is the big one)
+- `occt` → numbered credential switcher (`occt`, `occt list`, `occt 2`)
+- `auto-switch.ts` → optional OpenRouter failover plugin (install with `install-termux.sh --auto-switch`)
 
 ## Notes
 
